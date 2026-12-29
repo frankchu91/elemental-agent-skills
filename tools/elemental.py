@@ -18,6 +18,7 @@ import datetime
 import pathlib
 import re
 import sys
+import unicodedata
 
 VERDICTS = {"adopt", "adapt", "reject", "ask"}
 GOAL_FIELDS = ["Metric", "Baseline", "Target", "Guardrail", "Method"]
@@ -25,8 +26,8 @@ PRINCIPLE_FIELDS = ["Rule", "Because", "Example"]
 VAGUE = ["delightful", "world-class", "best-in-class", "high quality",
          "user-friendly", "robust and scalable", "seamless",
          "极致体验", "世界一流", "用户友好", "高质量"]
-# A rule should name the tradeoff it resolves. English and Chinese markers.
-TRADEOFF_MARKERS = ["when", "if ", " over ", " vs", "当", "冲突", "如果", "时，", "时,"]
+# A rule should name the tradeoff it resolves. Checked for Latin-script rules only.
+TRADEOFF_MARKERS = ["when", "if ", " over ", " vs"]
 # Field values that are present but say nothing.
 EMPTY_VALUES = {"", "...", "…", "none", "n/a", "na", "tbd", "todo", "-", "?",
                 "yyyy-mm-dd", "无", "暂无", "待定"}
@@ -39,7 +40,10 @@ HTML_TAGS = {"a", "b", "i", "u", "p", "br", "hr", "em", "strong", "code", "pre",
 PLACEHOLDER = re.compile(r"(?<![\w`])<([A-Za-z][^<>\n]*)>")
 CODE = re.compile(r"```.*?```|~~~.*?~~~|`[^`\n]*`", re.DOTALL)
 COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
-DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
+DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+FIELD = re.compile(
+    r"^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?\*\*([^*:\n]+):\*\*(.*)$", re.MULTILINE
+)
 P_HEAD = re.compile(r"^(P\d+)\b")
 G_HEAD = re.compile(r"^(G\d+)\b")
 CITATION = re.compile(r"\b[PG]\d+\b")
@@ -77,8 +81,8 @@ def sections(text, level):
 
 
 def field_value(body, field):
-    m = re.search(rf"\*\*{field}:\*\*[ \t]*(.*)", body)
-    return m.group(1).strip() if m else None
+    # A blank value must not borrow the next line's field.
+    return next((value.strip() for key, value in FIELD.findall(body) if key == field), None)
 
 
 def is_empty(value):
@@ -173,7 +177,10 @@ def check_principles(path, text, level, errors, warnings):
             ids.add(m.group(1))
         check_fields(label, head, body, PRINCIPLE_FIELDS, errors)
         rule = (field_value(body, "Rule") or "").lower()
-        if rule and not is_empty(rule) and not any(t in rule for t in TRADEOFF_MARKERS):
+        # Limit the English wording hint to Latin script, including accented letters.
+        latin = all("LATIN" in unicodedata.name(c, "") for c in rule if c.isalpha())
+        if (rule and latin and not is_empty(rule)
+                and not any(t in rule for t in TRADEOFF_MARKERS)):
             warnings.append(f"{label} [{head}]: rule has no 'when' — "
                             "a principle should name the tradeoff it resolves")
         for word in VAGUE:
@@ -212,9 +219,9 @@ def check_goals(path, errors, warnings, today):
             warnings.append(f"{label} [{head}]: baseline has no measurement date")
             continue
         try:
-            measured = datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+            measured = datetime.date.fromisoformat(m.group())
         except ValueError:
-            errors.append(f"{label} [{head}]: baseline date '{m.group(0)}' is not a real date")
+            errors.append(f"{label} [{head}]: invalid baseline date {m.group()}")
             continue
         age = (today - measured).days
         if age < 0:
@@ -258,21 +265,27 @@ def check_research(root, errors, warnings, known_ids, citable=True):
     for note in notes:
         label = str(note.relative_to(root))
         text = note.read_text(encoding="utf-8")
-        m = re.search(r"\*\*Verdict:\*\*[ \t]*(.*)", text)
-        if not m:
-            errors.append(f"{label}: missing **Verdict:** line")
-            continue
-        raw = m.group(1).strip()
-        words = re.findall(r"[a-z]+", raw.lower())
-        named = sorted({w for w in words if w in VERDICTS})
-        if not words or words[0] not in VERDICTS:
-            errors.append(f"{label}: verdict '{raw}' must start with one of "
-                          f"{sorted(VERDICTS)} (undecided template?)")
-        elif len(named) > 1:
-            errors.append(f"{label}: verdict line names {len(named)} verdicts "
-                          f"({', '.join(named)}) — pick exactly one")
+        values = [v.strip().lower() for key, v in FIELD.findall(text) if key == "Verdict"]
+        if len(values) != 1:
+            errors.append(f"{label}: expected exactly one **Verdict:** line, found {len(values)}")
+        elif values[0] not in VERDICTS:
+            named = sorted(set(re.findall(r"[a-z]+", values[0])) & VERDICTS)
+            hint = (f"names {len(named)} verdicts — pick exactly one" if len(named) > 1
+                    else "undecided template?" if not named
+                    else f"write just '{named[0]}'; the reasoning goes in the note body")
+            errors.append(f"{label}: verdict '{values[0]}' not one of "
+                          f"{sorted(VERDICTS)} ({hint})")
         else:
-            verdicts[named[0]] = verdicts.get(named[0], 0) + 1
+            verdicts[values[0]] = verdicts.get(values[0], 0) + 1
+            # A short rationale is fine. A title and metadata alone aren't one.
+            for line in text.splitlines():
+                if not line.strip() or line.lstrip().startswith("#"):
+                    continue
+                field = FIELD.match(line)
+                if not field or field.group(1) not in ("Date", "Verdict", "Ask from"):
+                    break
+            else:
+                warnings.append(f"{label}: no supporting text for the verdict")
         if not citable:
             continue  # no principles or goals file; that is already an error
         cited = citations(text)
@@ -386,7 +399,7 @@ def cmd_init(args):
     created = []
     for name, tpl in (("PRINCIPLES.md", PRINCIPLES_TEMPLATE),
                       ("GOALS.md", GOALS_TEMPLATE)):
-        dest = root / name
+        dest = find_file(root, name) or root / name
         if dest.exists():
             print(f"skip    {name} (already exists, not overwriting)")
         else:
@@ -406,8 +419,8 @@ def cmd_init(args):
 
 def slugify(title):
     """Filename slug. Keeps non-ASCII letters so Chinese titles stay distinct."""
-    slug = re.sub(r"[^\w]+", "-", title.lower()).strip("-_")
-    return slug[:60].rstrip("-_") or "research"
+    slug = re.sub(r"[\W_]+", "-", title.lower()).strip("-")
+    return slug[:60].rstrip("-") or "research"
 
 
 def cmd_research(args):

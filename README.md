@@ -121,6 +121,13 @@ own [`docs/PRINCIPLES.md`](docs/PRINCIPLES.md) and
 [`docs/GOALS.md`](docs/GOALS.md). The CLI is optional — the skills work
 without it — but rules that *can* be checked by a script should be.
 
+Keep the template field names in English and start each value on the same
+line as its label. The values and research titles can use Unicode. Each note
+needs one `**Verdict:**` line with a single choice. Use `check --strict` to
+fail on warnings too, including future or stale baselines and notes with
+only metadata. Review the evidence separately to confirm that the numbers
+actually meet the guardrails.
+
 ## Worked example
 
 [`examples/photo-backup-app/`](examples/photo-backup-app/) shows the full
