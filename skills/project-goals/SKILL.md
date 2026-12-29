@@ -21,7 +21,9 @@ One canonical file, mirroring where principles live:
 
 Structure it in two layers:
 
-- **Project goals** — the 3–5 outcomes the whole project exists for.
+- **Project goals** — the 3–5 outcomes the whole project exists for. Head
+  each one `### G<n> — Name`. An ID never changes and is never reused;
+  research notes cite goals by ID and the checker rejects unknown IDs.
 - **Subsystem goals** — for each major subsystem, the metrics it owns. A
   subsystem goal must trace up to a project goal; if it doesn't, either the
   subsystem is unimportant or the project goals are incomplete.
@@ -45,7 +47,8 @@ Use `templates/GOALS.md` as the starting shape.
 5. **Pair every target with a guardrail.** The metric that must not get worse
    while chasing this one: accuracy vs. latency, conversion vs. refund rate,
    speed of shipping vs. escaped defects. Unguarded metrics get gamed, by
-   humans and agents alike.
+   humans and agents alike. "None" is not a guardrail; the checker treats
+   `none`, `N/A`, `TBD` and `...` in any field as missing.
 6. **Name the measurement method.** Exact command, query, or dashboard. "Check
    performance" is not a method; "`npm run bench` on the fixture corpus" is.
 
@@ -86,6 +89,19 @@ Use `templates/GOALS.md` as the starting shape.
   again. If `empirical-research` verdicts don't cite goals, the goals file
   is dead — fix the loop, not the file.
 
+## The checker
+
+`install.sh` puts a copy of the checker next to this file, at
+`scripts/elemental.py`. Run it with the project directory as the argument:
+
+```bash
+python3 <this skill's directory>/scripts/elemental.py check <project dir>
+```
+
+It exits non-zero on structural errors. If the file is missing (the skill
+was copied by hand), say so in your reply and carry on; do not claim the
+check passed.
+
 ## Checklist (copy into your task list)
 
 - [ ] Loaded GOALS.md (or confirmed it doesn't exist yet)
@@ -93,13 +109,12 @@ Use `templates/GOALS.md` as the starting shape.
 - [ ] Baseline measured (not imagined) before setting or judging a target
 - [ ] Guardrail named alongside every target metric
 - [ ] Measurement method is an exact command/query/dashboard
-- [ ] Ran `elemental.py check` if available; no missing fields, no stale baselines
+- [ ] Ran `scripts/elemental.py check`; no missing fields, no stale baselines
+      (or said the checker is missing)
 
 ## Required output
 
 Report results as before/after numbers from the named method, guardrail
 included: "restore p95 8.1s → 3.4s (guardrail: success rate 99.2% → 99.3%)".
 "Should be faster" or a target metric with no guardrail reading is not a
-result and must not be presented as one.
-
-- **Stable IDs.** Head every project goal `### G<n> — Name`. IDs never change or get reused; research notes cite goals by ID, and `elemental.py check` rejects citations to IDs that don't exist.
+result and must not be presented as one. Name the goal by ID (`G2`).

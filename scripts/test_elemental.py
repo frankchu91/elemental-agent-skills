@@ -22,8 +22,14 @@ def expect(name, cond, detail=""):
 
 
 # 1. The example project passes.
-r = run("check", str(ROOT / "examples" / "photo-backup-app"))
-expect("example passes check", r.returncode == 0, r.stdout + r.stderr)
+# --as-of pins "today" so the example's dated baselines never go stale.
+r = run("check", str(ROOT / "examples" / "photo-backup-app"),
+        "--strict", "--as-of", "2026-02-01")
+expect("example passes check --strict", r.returncode == 0, r.stdout + r.stderr)
+
+# 2. This repo passes its own check (P3: dogfood or delete).
+r = run("check", str(ROOT))
+expect("repo passes its own check", r.returncode == 0, r.stdout + r.stderr)
 
 with tempfile.TemporaryDirectory() as tmp:
     tmp = pathlib.Path(tmp)
@@ -73,11 +79,172 @@ with tempfile.TemporaryDirectory() as tmp:
     if notes:
         text = notes[0].read_text().replace(
             "**Verdict:** TODO adopt | adapt | reject | ask",
-            "**Verdict:** reject\n- Cited: P99")
+            "**Verdict:** reject\n- Cited: P7")
         notes[0].write_text(text)
         r = run("check", str(tmp))
         expect("unknown citation ID is an error",
-               r.returncode == 1 and "P99" in r.stdout, r.stdout)
+               r.returncode == 1 and "P7" in r.stdout, r.stdout)
+
+
+
+def project(tmp, principles=None, goals=None, notes=()):
+    """Write a small valid project, with overrides, and return its path."""
+    tmp = pathlib.Path(tmp)
+    (tmp / "PRINCIPLES.md").write_text(principles or (
+        "# Design Principles\n\n## P1 — Never lose data\n\n"
+        "**Rule:** When speed conflicts with durability, choose durability.\n"
+        "**Because:** trust.\n**Example:** rejected single-copy delete.\n"),
+        encoding="utf-8")
+    (tmp / "GOALS.md").write_text(goals or GOALS_OK, encoding="utf-8")
+    (tmp / "docs" / "research").mkdir(parents=True, exist_ok=True)
+    for i, body in enumerate(notes):
+        (tmp / "docs" / "research" / f"2026-12-0{i + 1}-n.md").write_text(
+            body, encoding="utf-8")
+    return tmp
+
+
+def goal(**over):
+    f = {"Metric": "restore seconds", "Baseline": "8s (measured 2026-12-01)",
+         "Target": "2s by v1", "Guardrail": "success rate stays at 99%",
+         "Method": "`make bench`"}
+    f.update(over)
+    return ("# Project Goals\n\n## Project goals\n\n### G1 — Fast restore\n\n"
+            + "".join(f"- **{k}:** {v}\n" for k, v in f.items()))
+
+
+GOALS_OK = goal()
+ASOF = ("--as-of", "2026-12-15")
+NOTE = "# Research: x\n\n- **Verdict:** {v}\n\n{body}\n"
+
+# 8. Regressions found by running the skills with a real agent (2026-12-29).
+with tempfile.TemporaryDirectory() as tmp:
+    # Prose an agent actually wrote must not be read as an unfilled template.
+    tmp = project(tmp, principles=(
+        "# Design Principles\n\n## How to read this file\n\nOrder is priority.\n\n"
+        "## P1 — Output is for pipes\n\n"
+        "**Rule:** When pretty output conflicts with plain text, keep plain text. "
+        "Each line is `<status> <url>`; see <https://example.com/spec>.\n"
+        "**Because:** reports get grepped.\n"
+        "**Example:** we return List<String>, not a table.\n\n"
+        "```\n## not a heading\n```\n\n"
+        "## Open questions for sign-off\n\n1. Should it crawl?\n"))
+    r = run("check", str(tmp), *ASOF)
+    expect("code spans, links and generics are not placeholders",
+           "placeholder" not in r.stdout, r.stdout)
+    expect("non-principle headings are not principles",
+           "Open questions" not in r.stdout and "How to read" not in r.stdout
+           and "not a heading" not in r.stdout, r.stdout)
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = project(tmp, principles=(
+        "# Design Principles\n\n## P1 — <Principle name>\n\n"
+        "**Rule:** When <X> conflicts with <Y>, we choose <X>.\n"
+        "**Because:** ...\n**Example:** fine.\n"))
+    r = run("check", str(tmp), *ASOF)
+    expect("real template placeholders are still errors",
+           r.returncode == 1 and "unfilled placeholder" in r.stdout, r.stdout)
+    expect("'...' is not a filled-in field", "**Because:** is empty" in r.stdout, r.stdout)
+
+for value in ("none", "N/A", "...", "TBD.", "无"):
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = project(tmp, goals=goal(Guardrail=value))
+        r = run("check", str(tmp), *ASOF)
+        expect(f"guardrail '{value}' is an error",
+               r.returncode == 1 and "**Guardrail:** is empty" in r.stdout, r.stdout)
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = project(tmp, goals=goal(Baseline="$3 (measured 2026-13-45)"))
+    r = run("check", str(tmp), *ASOF)
+    expect("impossible baseline date is an error, not a crash",
+           r.returncode == 1 and "not a real date" in r.stdout
+           and "Traceback" not in r.stderr, r.stdout + r.stderr)
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = project(tmp, goals=goal(Baseline="8s (measured 2027-06-01)"))
+    r = run("check", str(tmp), *ASOF)
+    expect("future baseline date is warned", "in the future" in r.stdout, r.stdout)
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = project(tmp, notes=[
+        NOTE.format(v="**Reject.**", body="P1 decides it. P95 went 210ms to 160ms for G1."),
+        NOTE.format(v="adopt", body="Principle 1 allows it and goal #1 improves."),
+    ])
+    r = run("check", str(tmp), *ASOF)
+    expect("percentiles are not citations; bold verdict and long-form IDs parse",
+           r.returncode == 0 and "unknown" not in r.stdout
+           and "cites no" not in r.stdout and "adopt: 1, reject: 1" in r.stdout,
+           r.stdout)
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = project(tmp, notes=[
+        NOTE.format(v="reject (adapt the ask to on-device)", body="P1."),
+        NOTE.format(v="adopt", body="Principle 4 demands it."),
+    ])
+    r = run("check", str(tmp), *ASOF)
+    expect("two verdicts on the verdict line is an error",
+           "pick exactly one" in r.stdout, r.stdout)
+    expect("long-form citation of a missing principle is an error",
+           "unknown ID(s) P4" in r.stdout, r.stdout)
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = project(tmp, principles=(
+        "# 设计原则\n\n## P1 — 本地优先\n\n"
+        "**Rule:** 当云端便利与本地可用冲突时，选本地可用。\n"
+        "**Because:** 用户经常离线。\n**Example:** 搜索索引放在设备上。\n"))
+    r = run("check", str(tmp), *ASOF)
+    expect("Chinese tradeoff rule is not warned as having no 'when'",
+           "no 'when'" not in r.stdout, r.stdout)
+    run("research", "new", "加一个中文标题", str(tmp))
+    r = run("research", "new", "另一个中文标题", str(tmp))
+    names = sorted(n.name for n in (tmp / "docs" / "research").glob("*.md"))
+    expect("Chinese titles get distinct filenames",
+           r.returncode == 0 and len(names) == 2, f"{names} {r.stdout}")
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp)
+    r = run("research", "new", ".", "Title here", cwd=tmp)
+    expect("swapped research-new arguments are refused, nothing created",
+           r.returncode == 1 and not (tmp / "Title here").exists()
+           and not (tmp / "docs").exists(), r.stdout)
+    (tmp / "research").mkdir()
+    (tmp / "AGENTS.md").write_text(
+        "# Agents\n\n## Principles\n\n### P1 — Never lose data\n\n"
+        "**Rule:** When speed conflicts with durability, choose durability.\n"
+        "**Because:** trust.\n**Example:** rejected single-copy delete.\n\n"
+        "## Workflow\n\nRun the tests.\n", encoding="utf-8")
+    (tmp / "GOALS.md").write_text(GOALS_OK, encoding="utf-8")
+    r = run("research", "new", "Add X", str(tmp))
+    expect("research new uses the project's existing research/ directory",
+           len(list((tmp / "research").glob("*.md"))) == 1
+           and not (tmp / "docs").exists(), r.stdout)
+    r = run("check", str(tmp), *ASOF)
+    expect("principles in an AGENTS.md section are found",
+           "1 principles" in r.stdout and "not found" not in r.stdout, r.stdout)
+    expect("errors name the note's real path", "research/20" in r.stdout
+           and "docs/research" not in r.stdout, r.stdout)
+
+# 9. install.sh ships the checker with each skill and refuses bad arguments.
+INSTALL = ROOT / "scripts" / "install.sh"
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp)
+    r = subprocess.run(["bash", str(INSTALL), "claude", "--project", str(tmp)],
+                       capture_output=True, text=True)
+    copies = sorted(tmp.glob(".claude/skills/*/scripts/elemental.py"))
+    expect("install copies elemental.py into every skill",
+           r.returncode == 0 and len(copies) == 3
+           and all(c.read_bytes() == CLI.read_bytes() for c in copies),
+           r.stdout + r.stderr)
+    home = tmp / "home"
+    home.mkdir()
+    env = {"HOME": str(home), "PATH": "/usr/bin:/bin"}
+    for bad in (["claude", "--projekt", str(tmp)], ["--project", str(tmp), "claude"],
+                ["claude", "--project", str(tmp / "missing")], ["claude", "--project"],
+                ["claude", "extra"]):
+        r = subprocess.run(["bash", str(INSTALL), *bad],
+                           capture_output=True, text=True, env=env)
+        expect(f"install refuses {bad[:2]}",
+               r.returncode != 0 and not any(home.iterdir())
+               and not (tmp / "missing").exists(), r.stdout + r.stderr)
 
 print()
 if failures:

@@ -11,11 +11,11 @@ without breaking <guardrail>, consistent with <principles>.>
 
 ## Principles check
 
-<Which principles this touches; any violation or gap found.>
+<Which principles this touches, cited by ID (P2); any violation or gap found.>
 
 ## Goals check
 
-- Target metric + baseline: ...
+- Goal served, by ID (G1), target metric + baseline: ...
 - Guardrails at risk: ...
 
 ## Cheapest falsifying check

@@ -5,7 +5,8 @@ The skills are Markdown methodology. This single-file, standard-library-only
 CLI enforces the parts an agent should not be trusted to remember:
 
   init [dir]              scaffold PRINCIPLES.md + GOALS.md + docs/research/
-  check [dir] [--strict]  structural checks; exit 1 on errors
+  check [dir] [--strict] [--as-of DATE]
+                          structural checks; exit 1 on errors
   research new "title"    create a research note prefilled from your files
   audit [dir]             one-screen summary of the loop's health
 
@@ -22,11 +23,28 @@ VERDICTS = {"adopt", "adapt", "reject", "ask"}
 GOAL_FIELDS = ["Metric", "Baseline", "Target", "Guardrail", "Method"]
 PRINCIPLE_FIELDS = ["Rule", "Because", "Example"]
 VAGUE = ["delightful", "world-class", "best-in-class", "high quality",
-         "user-friendly", "robust and scalable", "seamless"]
-PLACEHOLDER = re.compile(r"<[A-Za-z][^>\n]{2,}>")
+         "user-friendly", "robust and scalable", "seamless",
+         "极致体验", "世界一流", "用户友好", "高质量"]
+# A rule should name the tradeoff it resolves. English and Chinese markers.
+TRADEOFF_MARKERS = ["when", "if ", " over ", " vs", "当", "冲突", "如果", "时，", "时,"]
+# Field values that are present but say nothing.
+EMPTY_VALUES = {"", "...", "…", "none", "n/a", "na", "tbd", "todo", "-", "?",
+                "yyyy-mm-dd", "无", "暂无", "待定"}
+# Tokens that look like P<n>/G<n> IDs but are everyday percentile labels.
+PERCENTILES = {"P50", "P75", "P90", "P95", "P99", "P999", "P9999"}
+HTML_TAGS = {"a", "b", "i", "u", "p", "br", "hr", "em", "strong", "code", "pre",
+             "kbd", "sub", "sup", "div", "span", "img", "details", "summary",
+             "table", "thead", "tbody", "tr", "td", "th", "ul", "ol", "li",
+             "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "del", "ins"}
+PLACEHOLDER = re.compile(r"(?<![\w`])<([A-Za-z][^<>\n]*)>")
+CODE = re.compile(r"```.*?```|~~~.*?~~~|`[^`\n]*`", re.DOTALL)
+COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
-ID_HEAD = re.compile(r"^([PG]\d+)\b")
+P_HEAD = re.compile(r"^(P\d+)\b")
+G_HEAD = re.compile(r"^(G\d+)\b")
 CITATION = re.compile(r"\b[PG]\d+\b")
+LONGFORM = re.compile(r"\b(principle|goal)\s+#?(\d+)\b", re.IGNORECASE)
+STALE_DAYS = 90
 
 
 def find_file(root, name):
@@ -34,6 +52,18 @@ def find_file(root, name):
         if cand.is_file():
             return cand
     return None
+
+
+def read(path):
+    """Read a file, hiding '#' lines inside code fences from the section parser."""
+    out, fence = [], False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.lstrip().startswith(("```", "~~~")):
+            fence = not fence
+        elif fence and line.startswith("#"):
+            line = " " + line
+        out.append(line)
+    return "\n".join(out) + "\n"
 
 
 def sections(text, level):
@@ -47,137 +77,241 @@ def sections(text, level):
 
 
 def field_value(body, field):
-    m = re.search(rf"\*\*{field}:\*\*\s*(.+)", body)
-    if not m:
-        m = re.search(rf"^[-*]\s*\*\*{field}:\*\*\s*(.+)", body, re.MULTILINE)
+    m = re.search(rf"\*\*{field}:\*\*[ \t]*(.*)", body)
     return m.group(1).strip() if m else None
 
 
-def check_principles(path, errors, warnings):
-    text = path.read_text(encoding="utf-8")
-    secs = [(h, b) for h, b in sections(text, 2)
-            if h.lower() not in ("changelog",)]
-    if not secs:
-        errors.append(f"{path.name}: no principles found (expected '## P1 — Name' sections)")
-        return 0, set()
-    if not 5 <= len(secs) <= 9:
-        warnings.append(f"{path.name}: {len(secs)} principles; 5-9 is the usable range")
-    ids = set()
-    for head, body in secs:
-        m = ID_HEAD.match(head)
-        if not m:
-            warnings.append(f"{path.name} [{head}]: no stable ID — "
-                            "head it '## P<n> — Name' so decisions can cite it")
-        elif m.group(1) in ids:
-            errors.append(f"{path.name}: duplicate principle ID {m.group(1)}")
-        else:
-            ids.add(m.group(1))
-        for f in PRINCIPLE_FIELDS:
-            if not field_value(body, f):
-                errors.append(f"{path.name} [{head}]: missing **{f}:**")
-        rule = field_value(body, "Rule") or ""
-        if rule and "when" not in rule.lower():
-            warnings.append(f"{path.name} [{head}]: rule has no 'when' — "
-                            "a principle should name the tradeoff it resolves")
-        for word in VAGUE:
-            if word in body.lower():
-                warnings.append(f"{path.name} [{head}]: vague phrase '{word}' — "
-                                "does this rule anything out?")
-    if PLACEHOLDER.search(text) or "TODO" in text:
-        errors.append(f"{path.name}: contains placeholder/TODO text — not filled in yet")
-    return len(secs), ids
+def is_empty(value):
+    return value.strip().strip("*_`").strip().rstrip(".。").strip().lower() in EMPTY_VALUES
 
 
-def check_goals(path, errors, warnings, today):
-    text = path.read_text(encoding="utf-8")
-    goals = []
+def check_fields(label, head, body, fields, errors):
+    for f in fields:
+        v = field_value(body, f)
+        if v is None:
+            errors.append(f"{label} [{head}]: missing **{f}:**")
+        elif is_empty(v):
+            errors.append(f"{label} [{head}]: **{f}:** is empty or a "
+                          f"non-answer ('{v}') — say what it is")
+
+
+def unfilled(text):
+    """Return the first template placeholder or TODO left in prose, or None.
+
+    Code spans, code fences, HTML comments, HTML tags and <https://…> links
+    are not placeholders."""
+    prose = CODE.sub("", COMMENT.sub("", text))
+    for m in PLACEHOLDER.finditer(prose):
+        inner = m.group(1)
+        if "://" in inner or "@" in inner:
+            continue
+        if re.match(r"[A-Za-z0-9]+", inner).group(0).lower() in HTML_TAGS:
+            continue
+        return m.group(0)
+    m = re.search(r"\bTODO\b", prose)
+    return m.group(0) if m else None
+
+
+def load_principles(root):
+    """Return (path, text, heading level) for the project's principles.
+
+    PRINCIPLES.md (root or docs/) wins; otherwise a '## Principles' section
+    in AGENTS.md / CLAUDE.md, where each principle is a '### P<n> — Name'."""
+    p = find_file(root, "PRINCIPLES.md")
+    if p:
+        return p, read(p), 2
+    for name in ("AGENTS.md", "CLAUDE.md"):
+        f = root / name
+        if f.is_file():
+            for head, body in sections(read(f), 2):
+                if head.lower() in ("principles", "design principles"):
+                    return f, body, 3
+    return None, "", 2
+
+
+def principle_sections(text, level):
+    """Sections that are principles: headed P<n>, or carrying principle fields.
+
+    Other headings (Changelog, Open questions, How to read this…) are prose."""
+    out = []
+    for head, body in sections(text, level):
+        if P_HEAD.match(head) or any(field_value(body, f) is not None
+                                     for f in PRINCIPLE_FIELDS):
+            out.append((head, body))
+    return out
+
+
+def goal_sections(text):
+    """(heading, body, is_project_goal) for every goal outside 'Met goals'."""
+    out = []
     for head, body in sections(text, 2):
         if head.lower().startswith("met goals"):
             continue
         for ghead, gbody in sections(body, 3):
-            goals.append((ghead, gbody, head.lower().startswith("project")))
+            out.append((ghead, gbody, head.lower().startswith("project")))
+    return out
+
+
+def check_principles(path, text, level, errors, warnings):
+    label = path.name
+    secs = principle_sections(text, level)
+    mark = "#" * level
+    if not secs:
+        errors.append(f"{label}: no principles found (expected '{mark} P1 — Name' sections)")
+        return 0, set()
+    if not 5 <= len(secs) <= 9:
+        warnings.append(f"{label}: {len(secs)} principles; 5-9 is the usable range")
+    ids = set()
+    for head, body in secs:
+        m = P_HEAD.match(head)
+        if not m:
+            warnings.append(f"{label} [{head}]: no stable ID — "
+                            f"head it '{mark} P<n> — Name' so decisions can cite it")
+        elif m.group(1) in ids:
+            errors.append(f"{label}: duplicate principle ID {m.group(1)}")
+        else:
+            ids.add(m.group(1))
+        check_fields(label, head, body, PRINCIPLE_FIELDS, errors)
+        rule = (field_value(body, "Rule") or "").lower()
+        if rule and not is_empty(rule) and not any(t in rule for t in TRADEOFF_MARKERS):
+            warnings.append(f"{label} [{head}]: rule has no 'when' — "
+                            "a principle should name the tradeoff it resolves")
+        for word in VAGUE:
+            if word in body.lower():
+                warnings.append(f"{label} [{head}]: vague phrase '{word}' — "
+                                "does this rule anything out?")
+    left = unfilled(text)
+    if left:
+        errors.append(f"{label}: unfilled placeholder '{left}' — not filled in yet")
+    return len(secs), ids
+
+
+def check_goals(path, errors, warnings, today):
+    label = path.name
+    text = read(path)
+    goals = goal_sections(text)
     if not goals:
-        errors.append(f"{path.name}: no goals found (expected '### G1 — Name' under a goals heading)")
+        errors.append(f"{label}: no goals found (expected '### G1 — Name' under a goals heading)")
         return 0, set()
     ids = set()
     for head, body, is_project in goals:
-        m = ID_HEAD.match(head)
+        m = G_HEAD.match(head)
         if is_project and not m:
-            warnings.append(f"{path.name} [{head}]: no stable ID — "
+            warnings.append(f"{label} [{head}]: no stable ID — "
                             "head it '### G<n> — Name' so decisions can cite it")
         elif m:
             if m.group(1) in ids:
-                errors.append(f"{path.name}: duplicate goal ID {m.group(1)}")
+                errors.append(f"{label}: duplicate goal ID {m.group(1)}")
             ids.add(m.group(1))
-        for f in GOAL_FIELDS:
-            if not field_value(body, f):
-                errors.append(f"{path.name} [{head}]: missing **{f}:**")
+        check_fields(label, head, body, GOAL_FIELDS, errors)
         baseline = field_value(body, "Baseline") or ""
+        if is_empty(baseline):
+            continue
         m = DATE.search(baseline)
-        if baseline and not m:
-            warnings.append(f"{path.name} [{head}]: baseline has no measurement date")
-        elif m:
+        if not m:
+            warnings.append(f"{label} [{head}]: baseline has no measurement date")
+            continue
+        try:
             measured = datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
-            age = (today - measured).days
-            if age > 90:
-                warnings.append(f"{path.name} [{head}]: baseline is {age} days old — re-measure")
-    if PLACEHOLDER.search(text) or "TODO" in text:
-        errors.append(f"{path.name}: contains placeholder/TODO text — not filled in yet")
+        except ValueError:
+            errors.append(f"{label} [{head}]: baseline date '{m.group(0)}' is not a real date")
+            continue
+        age = (today - measured).days
+        if age < 0:
+            warnings.append(f"{label} [{head}]: baseline date {m.group(0)} is in "
+                            "the future — a baseline is measured, not planned")
+        elif age > STALE_DAYS:
+            warnings.append(f"{label} [{head}]: baseline is {age} days old — re-measure")
+    left = unfilled(text)
+    if left:
+        errors.append(f"{label}: unfilled placeholder '{left}' — not filled in yet")
     return len(goals), ids
+
+
+def research_dirs(root):
+    return [d for d in (root / "docs" / "research", root / "research") if d.is_dir()]
 
 
 def research_notes(root):
     notes = []
-    for d in (root / "docs" / "research", root / "research"):
-        if d.is_dir():
-            notes += sorted(d.glob("*.md"))
+    for d in research_dirs(root):
+        notes += sorted(d.glob("*.md"))
     return notes
 
 
-def check_research(root, errors, warnings, known_ids):
+def citations(text):
+    """Principle/goal IDs a note cites: P2, G1, and the long forms
+    'Principle 2' / 'goal #1'. Unchecked prefill boxes don't count."""
+    cited = set()
+    for line in text.splitlines():
+        if line.strip().startswith("- [ ]"):
+            continue
+        cited.update(CITATION.findall(line))
+        for kind, n in LONGFORM.findall(line):
+            cited.add(kind[0].upper() + n)
+    return cited
+
+
+def check_research(root, errors, warnings, known_ids, citable=True):
     notes = research_notes(root)
     verdicts = {}
     for note in notes:
+        label = str(note.relative_to(root))
         text = note.read_text(encoding="utf-8")
-        m = re.search(r"\*\*Verdict:\*\*\s*([A-Za-z| ]+)", text)
+        m = re.search(r"\*\*Verdict:\*\*[ \t]*(.*)", text)
         if not m:
-            errors.append(f"docs/research/{note.name}: missing **Verdict:** line")
+            errors.append(f"{label}: missing **Verdict:** line")
             continue
-        v = m.group(1).strip().lower()
-        if v not in VERDICTS:
-            errors.append(f"docs/research/{note.name}: verdict '{v}' not one of "
+        raw = m.group(1).strip()
+        words = re.findall(r"[a-z]+", raw.lower())
+        named = sorted({w for w in words if w in VERDICTS})
+        if not words or words[0] not in VERDICTS:
+            errors.append(f"{label}: verdict '{raw}' must start with one of "
                           f"{sorted(VERDICTS)} (undecided template?)")
+        elif len(named) > 1:
+            errors.append(f"{label}: verdict line names {len(named)} verdicts "
+                          f"({', '.join(named)}) — pick exactly one")
         else:
-            verdicts[v] = verdicts.get(v, 0) + 1
-        # Citations: a note must cite principle/goal IDs that already exist.
-        # Unchecked prefill boxes don't count; checked ones do.
-        cited = set()
-        for line in text.splitlines():
-            if line.strip().startswith("- [ ]"):
-                continue
-            cited.update(CITATION.findall(line))
-        unknown = sorted(cited - known_ids)
+            verdicts[named[0]] = verdicts.get(named[0], 0) + 1
+        if not citable:
+            continue  # no principles or goals file; that is already an error
+        cited = citations(text)
+        unknown = sorted(cited - known_ids - PERCENTILES)
         if unknown:
-            errors.append(f"docs/research/{note.name}: cites unknown ID(s) "
-                          f"{', '.join(unknown)} — not in PRINCIPLES.md/GOALS.md "
+            errors.append(f"{label}: cites unknown ID(s) "
+                          f"{', '.join(unknown)} — not in the principles/goals files "
                           "(invented after the fact?)")
         if known_ids and not (cited & known_ids):
-            warnings.append(f"docs/research/{note.name}: cites no principle/goal "
+            warnings.append(f"{label}: cites no principle/goal "
                             "ID — which P<n>/G<n> does this verdict answer to?")
     return notes, verdicts
 
 
+def resolve_today(args):
+    as_of = getattr(args, "as_of", None)
+    if not as_of:
+        return datetime.date.today()
+    try:
+        return datetime.date.fromisoformat(as_of)
+    except ValueError:
+        sys.exit(f"--as-of expects YYYY-MM-DD, got '{as_of}'")
+
+
 def cmd_check(args):
     root = pathlib.Path(args.dir).resolve()
+    if not root.is_dir():
+        print(f"ERROR   not a directory: {root}")
+        return 1
     errors, warnings = [], []
-    today = datetime.date.today()
+    today = resolve_today(args)
 
-    p = find_file(root, "PRINCIPLES.md")
+    p, p_text, p_level = load_principles(root)
     if p is None:
-        errors.append("PRINCIPLES.md not found (root or docs/) — run the design-principles skill")
+        errors.append("PRINCIPLES.md not found (root or docs/, or a '## Principles' "
+                      "section in AGENTS.md/CLAUDE.md) — run the design-principles skill")
         n_principles, p_ids = 0, set()
     else:
-        n_principles, p_ids = check_principles(p, errors, warnings)
+        n_principles, p_ids = check_principles(p, p_text, p_level, errors, warnings)
 
     g = find_file(root, "GOALS.md")
     if g is None:
@@ -186,10 +320,11 @@ def cmd_check(args):
     else:
         n_goals, g_ids = check_goals(g, errors, warnings, today)
 
-    notes, verdicts = check_research(root, errors, warnings, p_ids | g_ids)
+    notes, verdicts = check_research(root, errors, warnings, p_ids | g_ids,
+                                     citable=bool(p or g))
     if not notes:
-        warnings.append("docs/research/ has no notes — empirical-research verdicts "
-                        "should be written down, not left in chat")
+        warnings.append("no research notes in docs/research/ or research/ — "
+                        "empirical-research verdicts should be written down, not left in chat")
 
     for e in errors:
         print(f"ERROR   {e}")
@@ -270,35 +405,31 @@ def cmd_init(args):
 
 
 def slugify(title):
-    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
-    return slug[:60] or "research"
-
-
-def headings_of(path, level):
-    if path is None:
-        return []
-    text = path.read_text(encoding="utf-8")
-    return [h for h, _ in sections(text, level)
-            if h.lower() not in ("changelog", "met goals")]
+    """Filename slug. Keeps non-ASCII letters so Chinese titles stay distinct."""
+    slug = re.sub(r"[^\w]+", "-", title.lower()).strip("-_")
+    return slug[:60].rstrip("-_") or "research"
 
 
 def cmd_research(args):
     root = pathlib.Path(args.dir).resolve()
-    today = datetime.date.today().isoformat()
-    dest_dir = root / "docs" / "research"
+    if not root.is_dir():
+        hint = ""
+        if pathlib.Path(args.title).is_dir():
+            hint = ' — the title comes first: research new "title" [dir]'
+        print(f"ERROR   not a directory: {args.dir}{hint}")
+        return 1
+    today = resolve_today(args).isoformat()
+    existing = research_dirs(root)
+    dest_dir = existing[0] if existing else root / "docs" / "research"
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / f"{today}-{slugify(args.title)}.md"
     if dest.exists():
         print(f"already exists: {dest}")
         return 1
-    principles = headings_of(find_file(root, "PRINCIPLES.md"), 2)
-    goals = []
+    _, p_text, p_level = load_principles(root)
+    principles = [h for h, _ in principle_sections(p_text, p_level)]
     g = find_file(root, "GOALS.md")
-    if g:
-        for head, body in sections(g.read_text(encoding="utf-8"), 2):
-            if head.lower().startswith("met goals"):
-                continue
-            goals += [h for h, _ in sections(body, 3)]
+    goals = [h for h, _, _ in goal_sections(read(g))] if g else []
     p_list = "\n".join(f"- [ ] {p}" for p in principles) or "- (no PRINCIPLES.md found)"
     g_list = "\n".join(f"- [ ] {x}" for x in goals) or "- (no GOALS.md found)"
     dest.write_text(f"""# Research: {args.title}
@@ -362,9 +493,11 @@ def main():
     p.add_argument("dir", nargs="?", default=".")
     p.set_defaults(fn=cmd_init)
 
+    as_of_help = "judge baseline age as of YYYY-MM-DD instead of today"
     p = sub.add_parser("check", help="structural checks (read-only)")
     p.add_argument("dir", nargs="?", default=".")
     p.add_argument("--strict", action="store_true", help="warnings also fail")
+    p.add_argument("--as-of", metavar="DATE", help=as_of_help)
     p.set_defaults(fn=cmd_check)
 
     p = sub.add_parser("research", help="research note helpers")
@@ -377,6 +510,7 @@ def main():
     p = sub.add_parser("audit", help="one-screen loop health summary (read-only)")
     p.add_argument("dir", nargs="?", default=".")
     p.add_argument("--strict", action="store_true")
+    p.add_argument("--as-of", metavar="DATE", help=as_of_help)
     p.set_defaults(fn=cmd_audit)
 
     args = ap.parse_args()

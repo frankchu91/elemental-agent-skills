@@ -77,7 +77,9 @@ gets in.
 
 ### 6. Verdict
 
-End every research pass with exactly one verdict:
+End every research pass with exactly one verdict. The note's `**Verdict:**`
+line holds that one word and nothing that names a second verdict: "reject
+this, but adapt it to…" is an **adapt**.
 
 - **Adopt** — evidence supports it; state the expected metric movement and
   how it will be verified after shipping.
@@ -92,8 +94,13 @@ End every research pass with exactly one verdict:
 
 ### 7. Write it down
 
-Save a short research note (use `templates/research-note.md`) where the
-project keeps them — `docs/research/` by default. Future agents and humans
+Save a short research note (use `templates/research-note.md`, or
+`scripts/elemental.py research new "title" <project dir>` for one prefilled
+with the project's principles and goals) where the project keeps them:
+its existing `research/` or `docs/research/` directory, or `docs/research/`
+if it has neither. Cite every principle and goal the verdict answers to by
+ID (`P2`, `G1`), using IDs that existed before the task started. Future
+agents and humans
 must be able to find why something was or wasn't built. A verdict that lives
 only in chat history will be re-litigated.
 
@@ -121,6 +128,19 @@ with the evidence attached. Do not edit those files unilaterally.
 - **No baseline, big claims:** "40% faster" than what, measured how?
 - **Verdict without a note:** see step 7. Unrecorded research is a rumor.
 
+## The checker
+
+`install.sh` puts a copy of the checker next to this file, at
+`scripts/elemental.py`. Run it with the project directory as the argument:
+
+```bash
+python3 <this skill's directory>/scripts/elemental.py check <project dir>
+```
+
+It exits non-zero on structural errors. If the file is missing (the skill
+was copied by hand), say so in your reply and carry on; do not claim the
+check passed.
+
 ## Checklist (copy into your task list)
 
 - [ ] Ask restated as a falsifiable claim (metric, amount, guardrail, principles)
@@ -129,14 +149,13 @@ with the evidence attached. Do not edit those files unilaterally.
 - [ ] Cheapest falsifying check chosen; adopt/reject thresholds set in advance
 - [ ] Evidence recorded with reproducible method; guardrails reported
 - [ ] Exactly one verdict: adopt / adapt / reject / ask
-- [ ] Research note written to docs/research/ (or `elemental.py research new`)
+- [ ] Research note written, citing P<n>/G<n> IDs
+- [ ] Ran `scripts/elemental.py check`; no errors (or said the checker is missing)
 
 ## Required output
 
-The verdict comes first, then the evidence: "**Reject.** Principle 2 forbids
-server access to contents, and profiling shows thumbnails are only 2.2s of
-the 8s problem anyway. Note: docs/research/2026-01-20-....md". A research
-summary with no verdict, or a verdict with no recorded evidence, has failed
-this skill — go back and finish it.
-
-- **Cite by ID.** Every verdict cites the principle/goal IDs it answers to (P<n>/G<n>) that existed before the task started. `elemental.py check` errors on unknown IDs — naming a principle afterwards is not evidence the reasoning happened.
+The verdict comes first, then the evidence: "**Reject.** P2 forbids server
+access to contents, and profiling shows thumbnails are only 2.2s of the 8s
+problem anyway. Note: docs/research/2026-01-20-....md". A research summary
+with no verdict, or a verdict with no recorded evidence, has failed this
+skill — go back and finish it.

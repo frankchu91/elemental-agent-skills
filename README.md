@@ -67,9 +67,13 @@ bash scripts/install.sh agents        # → ~/.agents/skills/
 bash scripts/install.sh claude --project /path/to/your/project
 ```
 
+The script also copies the checker into each skill, at
+`scripts/elemental.py`, so the agent can run it from wherever the skill
+lives.
+
 Or just point your agent at this repo and say:
 
-> Install the three skills from https://github.com/frankchu91/elemental-agent-skills
+> Install the three skills from https://github.com/frankchu91/elemental-agent-skills by running its scripts/install.sh
 
 ## Getting started in a project
 
@@ -80,11 +84,6 @@ Or just point your agent at this repo and say:
    imagined, plus subsystem goals that trace up to them → `GOALS.md`.
 3. `/empirical-research` — from now on, every new ask gets checked against
    both files and ends in a written adopt / adapt / reject / ask verdict.
-
-See [`examples/photo-backup-app/`](examples/photo-backup-app/) for a complete
-worked example: principles, goals, and a research note that rejects a
-plausible-sounding feature on principle grounds *and* shows the measurement
-that redirected the work to the real bottleneck.
 
 ## Why this isn't just three Markdown files
 
@@ -98,11 +97,12 @@ the way working agent methodology actually gets used:
   before/after numbers with the guardrail. Empirical-research must end in
   exactly one verdict — adopt, adapt, reject, or ask — with recorded
   evidence. A summary with no verdict has failed the skill.
-- **Citations that can't be faked.** Every principle and goal carries a
+- **Citations that get checked.** Every principle and goal carries a
   stable ID (`P1`, `G2`). Research verdicts cite the IDs they answer to,
-  and the checker rejects citations to IDs that don't exist — naming a
-  principle after the decision is not evidence the reasoning happened.
-
+  and the checker rejects citations to IDs that aren't in the files, so a
+  principle named after the decision does not pass. Adding a new principle
+  to justify a verdict still shows up where it should: as a diff to
+  `PRINCIPLES.md` that a human has to approve.
 - **A hard-check layer.** [`tools/elemental.py`](tools/elemental.py) is one
   standard-library-only Python file that enforces the structural rules
   prose can't:
@@ -110,14 +110,16 @@ the way working agent methodology actually gets used:
 ```bash
 python3 tools/elemental.py init ~/my-project        # scaffold PRINCIPLES.md + GOALS.md
 python3 tools/elemental.py check ~/my-project       # missing guardrail? placeholder? stale baseline?
-python3 tools/elemental.py research new "Add X"     # note prefilled from your principles + goals
-python3 tools/elemental.py audit .                  # one-screen loop health
+python3 tools/elemental.py research new "Add X" ~/my-project   # note prefilled from your principles + goals
+python3 tools/elemental.py audit ~/my-project       # one-screen loop health
 ```
 
 `check` exits non-zero on errors, so it drops into CI or a pre-commit hook:
-a goal without a guardrail turns the build red. The CLI is optional — the
-skills work without it — but rules that *can* be checked by a script should
-be.
+a goal with no guardrail, or with `Guardrail: none`, turns the build red.
+This repo runs it on itself in [CI](.github/workflows/ci.yml), against its
+own [`docs/PRINCIPLES.md`](docs/PRINCIPLES.md) and
+[`docs/GOALS.md`](docs/GOALS.md). The CLI is optional — the skills work
+without it — but rules that *can* be checked by a script should be.
 
 ## Worked example
 
@@ -125,8 +127,10 @@ be.
 loop on a fictional project: its `PRINCIPLES.md`, its `GOALS.md`, and a
 research note that rejects a plausible feature on principle grounds *and*
 shows the measurement that redirected the work to the real bottleneck.
-Run `python3 tools/elemental.py check examples/photo-backup-app` and
-`python3 scripts/test_elemental.py` to verify.
+Run `python3 tools/elemental.py check examples/photo-backup-app --as-of 2026-02-01`
+and `python3 scripts/test_elemental.py` to verify. The example is a snapshot
+from early 2026; `--as-of` judges its baselines as of that date, and without
+it `check` will tell you, correctly, that they are overdue for re-measuring.
 
 ## Design choices
 

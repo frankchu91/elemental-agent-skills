@@ -21,7 +21,8 @@ of preference:
 
 1. `PRINCIPLES.md` at the repo root
 2. `docs/PRINCIPLES.md`
-3. A `## Principles` section in `AGENTS.md` / `CLAUDE.md` (only if the list is short)
+3. A `## Principles` section in `AGENTS.md` / `CLAUDE.md` (only if the list is
+   short; head each principle `### P<n> — Name` there)
 
 One file, one source of truth. Skills, prompts, and docs link to it; they do
 not copy it. Copies drift.
@@ -42,8 +43,8 @@ with the human:
    - "What have we already decided three times that we keep re-deciding?"
 3. **Draft 5–9 principles.** Fewer than 5 rarely covers the real tradeoffs;
    more than 9 means nobody (human or agent) will hold them all in mind.
-   Each principle gets: a name, the rule, the tradeoff it resolves, and one
-   concrete example of it deciding something.
+   Each principle gets: a stable ID and name, the rule, the tradeoff it
+   resolves, and one concrete example of it deciding something.
 4. **Stress-test each one.** For every principle, name a plausible proposal it
    would reject. If you cannot, rewrite it until you can.
 5. **Get explicit sign-off.** Principles encode the human's judgment. Present
@@ -80,6 +81,14 @@ Principles are durable, not frozen.
 - **Human approves changes.** An agent may propose principle edits; it does
   not merge them unilaterally. This is the one file where autonomy stops.
 
+## Stable IDs
+
+Head every principle `## P<n> — Name`. An ID never changes and is never
+reused, even after the principle is retired. Decisions and research notes
+cite principles by ID, and the checker rejects a citation to an ID that is
+not in the file, so a principle named after the decision was made does not
+pass.
+
 ## Anti-patterns
 
 - **Aspirational mush:** "Build delightful experiences." Decides nothing.
@@ -91,6 +100,19 @@ Principles are durable, not frozen.
 - **Silent drift:** code that violates a principle without anyone updating
   either. Either the code is wrong or the principle is; resolve it openly.
 
+## The checker
+
+`install.sh` puts a copy of the checker next to this file, at
+`scripts/elemental.py`. Run it with the project directory as the argument:
+
+```bash
+python3 <this skill's directory>/scripts/elemental.py check <project dir>
+```
+
+It exits non-zero on structural errors. If the file is missing (the skill
+was copied by hand), say so in your reply and carry on; do not claim the
+check passed.
+
 ## Checklist (copy into your task list)
 
 - [ ] Loaded PRINCIPLES.md (or confirmed it doesn't exist yet)
@@ -98,13 +120,12 @@ Principles are durable, not frozen.
 - [ ] Stated the specific choice each one pushes toward
 - [ ] Flagged any principle conflict or gap instead of papering over it
 - [ ] If principles were created/changed: human sign-off obtained
-- [ ] Ran `elemental.py check` if available; structure passes
+- [ ] Ran `scripts/elemental.py check`; no errors (or said the checker is missing)
 
 ## Required output
 
 End any task that used this skill by naming, in your reply, each principle
 that shaped a decision and the choice it changed — only principles you
 actually read this session. If none applied, say so; that is a gap worth
-recording. A reply that cites principles as decoration has failed this skill.
-
-- **Stable IDs.** Head every principle `## P<n> — Name`. IDs never change or get reused; decisions and research notes cite principles by ID, and `elemental.py check` rejects citations to IDs that don't exist. A principle invented after the decision can't pass.
+recording. Cite each one by ID (`P2`). A reply that cites principles as
+decoration has failed this skill.
