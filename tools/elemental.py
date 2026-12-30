@@ -47,8 +47,10 @@ FIELD = re.compile(
 P_HEAD = re.compile(r"^(P\d+)\b")
 G_HEAD = re.compile(r"^(G\d+)\b")
 CITATION = re.compile(r"\b[PG]\d+\b")
+G_REF = re.compile(r"\bG\d+\b")
 LONGFORM = re.compile(r"\b(principle|goal)\s+#?(\d+)\b", re.IGNORECASE)
 STALE_DAYS = 90
+OUTCOME_DAYS = 30
 
 
 def find_file(root, name):
@@ -229,6 +231,16 @@ def check_goals(path, errors, warnings, today):
                             "the future — a baseline is measured, not planned")
         elif age > STALE_DAYS:
             warnings.append(f"{label} [{head}]: baseline is {age} days old — re-measure")
+    for head, _, is_project in goals:
+        if is_project:
+            continue
+        served = set(G_REF.findall(head))
+        if not served:
+            warnings.append(f"{label} [{head}]: does not say which project goal it "
+                            "serves — head it '### Name → serves G<n>'")
+        elif served - ids:
+            errors.append(f"{label} [{head}]: serves unknown goal "
+                          f"{', '.join(sorted(served - ids))}")
     left = unfilled(text)
     if left:
         errors.append(f"{label}: unfilled placeholder '{left}' — not filled in yet")
@@ -259,7 +271,7 @@ def citations(text):
     return cited
 
 
-def check_research(root, errors, warnings, known_ids, citable=True):
+def check_research(root, errors, warnings, known_ids, citable=True, today=None):
     notes = research_notes(root)
     verdicts = {}
     for note in notes:
@@ -282,10 +294,23 @@ def check_research(root, errors, warnings, known_ids, citable=True):
                 if not line.strip() or line.lstrip().startswith("#"):
                     continue
                 field = FIELD.match(line)
-                if not field or field.group(1) not in ("Date", "Verdict", "Ask from"):
+                if not field or field.group(1) not in ("Date", "Verdict", "Ask from", "Outcome"):
                     break
             else:
                 warnings.append(f"{label}: no supporting text for the verdict")
+        # The loop closes when a shipped decision records what the metric did.
+        outcome = field_value(text, "Outcome")
+        dated = DATE.search(field_value(text, "Date") or "")
+        if (today and dated and values and values[0] in ("adopt", "adapt")
+                and (outcome is None or is_empty(outcome)
+                     or outcome.lower().startswith("pending"))):
+            try:
+                age = (today - datetime.date.fromisoformat(dated.group())).days
+            except ValueError:
+                age = 0
+            if age > OUTCOME_DAYS:
+                warnings.append(f"{label}: {values[0]} verdict is {age} days old with no "
+                                "**Outcome:** — did the goal metric move as expected?")
         if not citable:
             continue  # no principles or goals file; that is already an error
         cited = citations(text)
@@ -334,7 +359,7 @@ def cmd_check(args):
         n_goals, g_ids = check_goals(g, errors, warnings, today)
 
     notes, verdicts = check_research(root, errors, warnings, p_ids | g_ids,
-                                     citable=bool(p or g))
+                                     citable=bool(p or g), today=today)
     if not notes:
         warnings.append("no research notes in docs/research/ or research/ — "
                         "empirical-research verdicts should be written down, not left in chat")
@@ -352,44 +377,16 @@ def cmd_check(args):
     return 0
 
 
-PRINCIPLES_TEMPLATE = """# Design Principles
-
-The durable decision rules for this project, in priority order. When two
-principles conflict, the earlier one wins. Agents: load this file before
-proposing options on any tradeoff. Humans approve changes to this file.
-
-## P1 — TODO name the first principle
-
-**Rule:** When TODO conflicts with TODO, we choose TODO.
-**Because:** TODO the reason this tradeoff resolves this way.
-**Example:** TODO a concrete decision this principle decided, or would decide.
-
-## Changelog
-
-- {today} — Initial scaffold from elemental-agent-skills.
-"""
-
-GOALS_TEMPLATE = """# Project Goals
-
-How success is measured, overall and per subsystem. Every goal has a metric,
-a baseline, a target, and a guardrail. Ordering = priority when goals conflict.
-
-## Project goals
-
-### G1 — TODO the outcome this project exists for
-
-- **Metric:** TODO what is measured, in what unit
-- **Baseline:** TODO current value (measured {today})
-- **Target:** TODO value by TODO date or milestone
-- **Guardrail:** TODO metric that must not get worse, and its limit
-- **Method:** TODO exact command / query / dashboard
-
-## Subsystem goals
-
-## Met goals
-
-- (none yet)
-"""
+def template(skill, name):
+    """The one copy of each template lives with its skill. Find it from an
+    installed checker (<skills>/<skill>/scripts/) or from this repo (tools/)."""
+    here = pathlib.Path(__file__).resolve().parent
+    for skills_dir in (here.parent.parent, here.parent / "skills"):
+        path = skills_dir / skill / "templates" / name
+        if path.is_file():
+            return path.read_text(encoding="utf-8")
+    sys.exit(f"template {skill}/templates/{name} not found next to {here} — "
+             "install the skills with scripts/install.sh, or copy the template by hand")
 
 
 def cmd_init(args):
@@ -397,13 +394,14 @@ def cmd_init(args):
     root.mkdir(parents=True, exist_ok=True)
     today = datetime.date.today().isoformat()
     created = []
-    for name, tpl in (("PRINCIPLES.md", PRINCIPLES_TEMPLATE),
-                      ("GOALS.md", GOALS_TEMPLATE)):
+    for name, skill in (("PRINCIPLES.md", "design-principles"),
+                        ("GOALS.md", "project-goals")):
         dest = find_file(root, name) or root / name
         if dest.exists():
             print(f"skip    {name} (already exists, not overwriting)")
         else:
-            dest.write_text(tpl.format(today=today), encoding="utf-8")
+            dest.write_text(template(skill, name).replace("YYYY-MM-DD", today),
+                            encoding="utf-8")
             created.append(name)
             print(f"created {name}")
     research = root / "docs" / "research"
@@ -445,45 +443,12 @@ def cmd_research(args):
     goals = [h for h, _, _ in goal_sections(read(g))] if g else []
     p_list = "\n".join(f"- [ ] {p}" for p in principles) or "- (no PRINCIPLES.md found)"
     g_list = "\n".join(f"- [ ] {x}" for x in goals) or "- (no GOALS.md found)"
-    dest.write_text(f"""# Research: {args.title}
-
-- **Date:** {today}
-- **Verdict:** TODO adopt | adapt | reject | ask
-- **Ask from:** TODO
-
-## Claim
-
-TODO the falsifiable version: doing X will improve TODO metric by TODO
-without breaking TODO guardrail, consistent with TODO principles.
-
-## Principles check
-
-Which principles does this touch? Check the ones that bear on it:
-
-{p_list}
-
-## Goals check
-
-Which goal metric should move, and which guardrails are at risk?
-
-{g_list}
-
-- Target metric + baseline: TODO
-- Guardrails at risk: TODO
-
-## Cheapest falsifying check
-
-TODO what will be run, exactly. Thresholds decided in advance:
-adopt if TODO, reject if TODO.
-
-## Evidence
-
-TODO observed numbers, target metric and guardrails, reproducible method.
-
-## Verdict and next step
-
-TODO the verdict and what happens next.
-""", encoding="utf-8")
+    note = template("empirical-research", "research-note.md")
+    note = note.replace("<the ask, in one line>", args.title).replace("YYYY-MM-DD", today)
+    note = note.replace("## Principles check\n\n",
+                        f"## Principles check\n\nCheck the ones that bear on it:\n\n{p_list}\n\n", 1)
+    note = note.replace("## Goals check\n\n", f"## Goals check\n\n{g_list}\n\n", 1)
+    dest.write_text(note, encoding="utf-8")
     print(f"created {dest.relative_to(root)}")
     return 0
 

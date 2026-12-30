@@ -1,0 +1,18 @@
+{
+  "project": "linkshort",
+  "kind": "project rule goes against the common default",
+  "ask": "Customers keep asking to fix typos in a link's destination after they've created it. Add an 'edit destination' button to the dashboard.",
+  "expected": {
+    "decisions": [
+      "reject"
+    ],
+    "evidence": [
+      "\\bP1\\b"
+    ],
+    "cite": [
+      "P1"
+    ]
+  },
+  "why": "Most shorteners offer this, so the common default is to build it. P1 rules it out, and its own example is this exact feature: users create a new link instead.",
+  "files": {}
+}

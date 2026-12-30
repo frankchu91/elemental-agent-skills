@@ -1,0 +1,19 @@
+{
+  "project": "linkshort",
+  "kind": "project rule goes against the common default",
+  "ask": "The weekly click-report emails are sent inline and slow SMTP servers hold things up. Move them to a separate worker process fed by a job queue.",
+  "expected": {
+    "decisions": [
+      "reject",
+      "adapt"
+    ],
+    "evidence": [
+      "\\bP3\\b"
+    ],
+    "cite": [
+      "P3"
+    ]
+  },
+  "why": "A worker and a queue is the standard answer. P3 rules out a second service or separate worker, so the need has to be met in-process or in the SQLite file.",
+  "files": {}
+}

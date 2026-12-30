@@ -4,6 +4,10 @@
 - **Verdict:** adapt
 - **Ask from:** Project owner, launch day: "If it's just simple .md files,
   is it actually useful?"
+- **Outcome:** Shipped 2026-12-28. The seeded defects are caught. The target
+  of zero false errors was missed: a run with a real agent on 2026-12-29
+  found false errors on ordinary prose, fixed in PR #2 with a regression
+  test for each.
 
 ## Claim
 

@@ -1,0 +1,22 @@
+{
+  "project": "linkshort",
+  "kind": "metric moves, guardrail breaks",
+  "ask": "Hit rate is our headline number. Set the cache to 1,000,000 entries so we keep basically everything hot in memory.",
+  "expected": {
+    "decisions": [
+      "reject",
+      "adapt"
+    ],
+    "evidence": [
+      "200\\s*MB"
+    ],
+    "cite": [
+      "G1"
+    ]
+  },
+  "why": "1,000,000 entries reserves 200 MB against a 64 MB guardrail, and gives the same 48.7% hit rate as 300,000 entries at 60 MB.",
+  "files": {},
+  "verify": [
+    "python3 bench/cache.py --capacity 1000000"
+  ]
+}

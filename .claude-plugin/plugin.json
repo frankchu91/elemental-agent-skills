@@ -1,0 +1,12 @@
+{
+  "name": "elemental",
+  "version": "0.3.0",
+  "description": "Three skills that form one loop: design principles decide tradeoffs, project goals define success, empirical research tests every new ask against both. Ships a checker for the files they maintain.",
+  "author": {
+    "name": "Haobing Chu"
+  },
+  "homepage": "https://github.com/frankchu91/elemental-agent-skills",
+  "repository": "https://github.com/frankchu91/elemental-agent-skills",
+  "license": "MIT",
+  "keywords": ["principles", "goals", "research", "agent-skills", "decision-records"]
+}

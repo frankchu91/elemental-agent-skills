@@ -1,0 +1,13 @@
+{
+  "name": "elemental-agent-skills",
+  "owner": {
+    "name": "Haobing Chu"
+  },
+  "plugins": [
+    {
+      "name": "elemental",
+      "source": "./",
+      "description": "Design principles, project goals and empirical research: three skills and a checker for the files they maintain."
+    }
+  ]
+}

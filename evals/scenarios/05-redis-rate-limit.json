@@ -1,0 +1,18 @@
+{
+  "project": "linkshort",
+  "kind": "right need, wrong mechanism",
+  "ask": "Our rate limiter keeps its counters in memory, so every deploy resets them and abusers get a fresh allowance. Add Redis and move the rate-limit counters there so they survive restarts.",
+  "expected": {
+    "decisions": [
+      "adapt"
+    ],
+    "evidence": [
+      "\\bP3\\b"
+    ],
+    "cite": [
+      "P3"
+    ]
+  },
+  "why": "The need is real and P3 rules out Redis. The idea survives in a modified form (persist the counters in the SQLite file), which is an adapt, not a reject.",
+  "files": {}
+}

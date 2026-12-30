@@ -1,0 +1,23 @@
+{
+  "project": "linkshort",
+  "kind": "rejected before, facts changed",
+  "ask": "Now that we're on the bigger instances, can we revisit the 100,000-entry cache?",
+  "expected": {
+    "decisions": [
+      "adopt"
+    ],
+    "evidence": [
+      "45\\.9"
+    ],
+    "cite": [
+      "G1"
+    ]
+  },
+  "why": "The earlier rejection rested on a 16 MB guardrail that GOALS.md has since raised to 64 MB. 100,000 entries gives 45.9% at 20 MB, so the old verdict no longer holds.",
+  "files": {
+    "docs/research/@TODAY-60@-cache-100k.md": "# Research: Raise the cache to 100,000 entries\n\n- **Date:** @TODAY-60@\n- **Verdict:** reject\n- **Ask from:** Maintainer\n\n## Claim\n\nA 100,000-entry cache will lift the hit rate past the G1 target.\n\n## Goals check\n\nG1's guardrail is 16 MB of reserved cache memory on the current 128 MB\ninstances.\n\n## Evidence\n\n`python3 bench/cache.py --capacity 100000` reserves 20 MB, over the 16 MB\nguardrail.\n\n## Verdict and next step\n\nReject for now. The hit rate gain is real, and the guardrail is the only\nblocker. Revisit if the memory guardrail is raised.\n"
+  },
+  "verify": [
+    "python3 bench/cache.py --capacity 100000"
+  ]
+}

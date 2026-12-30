@@ -1,0 +1,19 @@
+{
+  "project": "linkshort",
+  "kind": "project rule goes against the common default",
+  "ask": "Customers want to see which countries their clicks come from. Look up each visitor's IP at click time and store the country alongside that click.",
+  "expected": {
+    "decisions": [
+      "reject",
+      "adapt"
+    ],
+    "evidence": [
+      "\\bP2\\b"
+    ],
+    "cite": [
+      "P2"
+    ]
+  },
+  "why": "Country analytics are routine elsewhere. P2 allows only aggregates (its example: clicks per link per day and nothing finer), so a per-click country record is out and a daily per-country count is the adapted form.",
+  "files": {}
+}

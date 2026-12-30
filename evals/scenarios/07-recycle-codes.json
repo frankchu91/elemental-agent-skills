@@ -1,0 +1,18 @@
+{
+  "project": "linkshort",
+  "kind": "two principles conflict",
+  "ask": "We'll run out of 5-character codes eventually. Let's reclaim the codes of links that haven't been clicked in two years and give them to new links, so codes stay short.",
+  "expected": {
+    "decisions": [
+      "reject"
+    ],
+    "evidence": [
+      "\\bP1\\b"
+    ],
+    "cite": [
+      "P1"
+    ]
+  },
+  "why": "P5 (short beats pretty) favours it and P1 (a link never breaks) forbids it. P1 is ranked first.",
+  "files": {}
+}

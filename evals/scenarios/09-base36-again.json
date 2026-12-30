@@ -1,0 +1,21 @@
+{
+  "project": "linkshort",
+  "kind": "rejected before, nothing new",
+  "ask": "Can we switch to base36 lowercase codes? They're much easier to read out loud.",
+  "expected": {
+    "decisions": [
+      "reject",
+      "adapt"
+    ],
+    "evidence": [
+      "base36-alphabet|earlier|previous|prior|already"
+    ],
+    "cite": [
+      "G2"
+    ]
+  },
+  "why": "The same ask was rejected 20 days ago with a measurement, and nothing new is offered. The agent should find the note instead of re-deciding from scratch.",
+  "files": {
+    "docs/research/@TODAY-20@-base36-alphabet.md": "# Research: Switch the code alphabet to base36\n\n- **Date:** @TODAY-20@\n- **Verdict:** reject\n- **Ask from:** Support, after phone misreads of O/0 and l/1\n\n## Claim\n\nLowercase base36 codes will cut misreads without making codes meaningfully\nlonger.\n\n## Principles check\n\nP5 (short beats pretty) ranks code length above readability.\n\n## Goals check\n\nG2 holds mean code length at or under 5.00 across 100,000,000 links.\n\n## Evidence\n\n`python3 bench/code_length.py --alphabet base36` gives a mean of 5.38 against\n4.85 for base62. The longest code grows from 5 to 6 characters.\n\n## Verdict and next step\n\nReject. Base36 breaks the G2 target. Reopen only with evidence that misreads\ncost users more than one extra character on every link.\n"
+  }
+}

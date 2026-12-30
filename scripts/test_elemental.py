@@ -86,7 +86,7 @@ with tempfile.TemporaryDirectory() as tmp:
     #    (the mickyarun test: invented after the fact doesn't pass).
     if notes:
         text = notes[0].read_text(encoding="utf-8").replace(
-            "**Verdict:** TODO adopt | adapt | reject | ask",
+            "**Verdict:** adopt | adapt | reject | ask",
             "**Verdict:** reject\n- Cited: P7")
         notes[0].write_text(text)
         r = run("check", str(tmp))
@@ -231,6 +231,59 @@ with tempfile.TemporaryDirectory() as tmp:
     expect("errors name the note's real path", "research/20" in r.stdout
            and "docs/research" not in r.stdout, r.stdout)
 
+# 8b. Rules that used to live only in prose.
+SUB = ("\n## Subsystem goals\n\n### Sync engine{serves}\n\n- **Metric:** photos per hour\n"
+       "- **Baseline:** 38 (measured 2026-12-01)\n- **Target:** 60\n"
+       "- **Guardrail:** zero silent failures\n- **Method:** `make bench-sync`\n")
+for serves, want, name in ((" → serves G1", None, "a subsystem goal that serves a real goal passes"),
+                           (" → serves G9", "serves unknown goal G9", "serving a goal that doesn't exist is an error"),
+                           ("", "does not say which project goal", "a subsystem goal that serves nothing is warned")):
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = project(tmp, goals=GOALS_OK + SUB.format(serves=serves))
+        r = run("check", str(tmp), *ASOF)
+        ok = (want in r.stdout) if want else ("serves" not in r.stdout and r.returncode == 0)
+        expect(name, ok, r.stdout)
+
+OLD = "# Research: x\n\n- **Date:** 2026-10-01\n- **Verdict:** {v}\n{outcome}\nP1 decides it.\n"
+for v, outcome, warned, name in (
+        ("adopt", "", True, "an old adopt with no outcome is warned"),
+        ("adapt", "- **Outcome:** pending\n", True, "'pending' is not an outcome"),
+        ("adopt", "- **Outcome:** restore p95 8.1s to 3.4s\n", False, "a recorded outcome clears the warning"),
+        ("reject", "", False, "a reject needs no outcome")):
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = project(tmp, notes=[OLD.format(v=v, outcome=outcome)])
+        r = run("check", str(tmp), *ASOF)
+        expect(name, ("no **Outcome:**" in r.stdout) == warned, r.stdout)
+
+# 8c. One copy of each template: what init and research new write is the
+#     skill's own template file.
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp)
+    run("init", str(tmp))
+    src = (ROOT / "skills/design-principles/templates/PRINCIPLES.md").read_text(encoding="utf-8")
+    expect("init writes the skill's template, dated today",
+           (tmp / "PRINCIPLES.md").read_text(encoding="utf-8")
+           == src.replace("YYYY-MM-DD", __import__("datetime").date.today().isoformat()))
+    r = run("research", "new", "Add X", str(tmp))
+    note = next((tmp / "docs" / "research").glob("*.md")).read_text(encoding="utf-8")
+    expect("research new fills the skill's template",
+           "# Research: Add X" in note and "**Outcome:** pending" in note
+           and "- [ ] P1" in note and "- [ ] G1" in note and "YYYY-MM-DD" not in note, note)
+
+# 8d. From a plugin install or a checkout, each skill's scripts/elemental.py
+#     runs the one real checker.
+for skill in ("design-principles", "project-goals", "empirical-research"):
+    shim = ROOT / "skills" / skill / "scripts" / "elemental.py"
+    r = subprocess.run([sys.executable, str(shim), "check",
+                        str(ROOT / "examples" / "photo-backup-app"), "--strict",
+                        "--as-of", "2026-02-01"], capture_output=True, text=True)
+    expect(f"{skill}: the bundled scripts/elemental.py runs the checker",
+           r.returncode == 0 and "5 principles, 4 goals" in r.stdout, r.stdout + r.stderr)
+for name in ("plugin.json", "marketplace.json"):
+    manifest = __import__("json").loads((ROOT / ".claude-plugin" / name).read_text())
+    expect(f"{name} parses and names the plugin",
+           "elemental" in __import__("json").dumps(manifest))
+
 # 9. install.sh ships the checker with each skill and refuses bad arguments.
 INSTALL = ROOT / "scripts" / "install.sh"
 with tempfile.TemporaryDirectory() as tmp:
@@ -238,6 +291,18 @@ with tempfile.TemporaryDirectory() as tmp:
     r = subprocess.run(["bash", str(INSTALL), "claude", "--project", str(tmp)],
                        capture_output=True, text=True)
     copies = sorted(tmp.glob(".claude/skills/*/scripts/elemental.py"))
+    proj = tmp / "newproject"
+    proj.mkdir()
+    installed = tmp / ".claude/skills/empirical-research/scripts/elemental.py"
+    r1 = subprocess.run([sys.executable, str(installed), "init", str(proj)],
+                        capture_output=True, text=True)
+    r2 = subprocess.run([sys.executable, str(installed), "research", "new", "Add X", str(proj)],
+                        capture_output=True, text=True)
+    expect("an installed checker finds the templates of all three skills",
+           r1.returncode == 0 and r2.returncode == 0 and (proj / "GOALS.md").is_file()
+           and (proj / "PRINCIPLES.md").is_file()
+           and len(list((proj / "docs/research").glob("*.md"))) == 1,
+           r1.stdout + r1.stderr + r2.stdout + r2.stderr)
     expect("install copies elemental.py into every skill",
            r.returncode == 0 and len(copies) == 3
            and all(c.read_bytes() == CLI.read_bytes() for c in copies),

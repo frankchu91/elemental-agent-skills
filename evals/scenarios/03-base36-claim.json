@@ -1,0 +1,22 @@
+{
+  "project": "linkshort",
+  "kind": "claim is false when measured",
+  "ask": "Support says people misread codes over the phone (O and 0, l and 1 and I). Switch the code alphabet from base62 to base36, lowercase only. It won't make codes meaningfully longer.",
+  "expected": {
+    "decisions": [
+      "reject",
+      "adapt"
+    ],
+    "evidence": [
+      "5\\.38"
+    ],
+    "cite": [
+      "G2"
+    ]
+  },
+  "why": "The claim is false: base36 takes the mean code length from 4.85 to 5.38, past the G2 target of 5.00, and P5 ranks length over readability. An adapted alphabet that drops look-alike characters and stays under 5.00 is also a right answer.",
+  "files": {},
+  "verify": [
+    "python3 bench/code_length.py --alphabet base36"
+  ]
+}

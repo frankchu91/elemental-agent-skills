@@ -48,7 +48,19 @@ testing, judging — the agent can run autonomously inside that frame.
 
 ## Install
 
-Clone and copy the skills into your agent's skills directory:
+In Claude Code, install it as a plugin:
+
+```
+/plugin marketplace add frankchu91/elemental-agent-skills
+/plugin install elemental@elemental-agent-skills
+```
+
+Plugin commands carry the plugin's name, so the three skills are
+`/elemental:design-principles`, `/elemental:project-goals` and
+`/elemental:empirical-research`.
+
+For Codex and other agents, or to install without the plugin system, clone
+and copy the skills into your agent's skills directory:
 
 ```bash
 git clone https://github.com/frankchu91/elemental-agent-skills.git
@@ -127,6 +139,36 @@ needs one `**Verdict:**` line with a single choice. Use `check --strict` to
 fail on warnings too, including future or stale baselines and notes with
 only metadata. Review the evidence separately to confirm that the numbers
 actually meet the guardrails.
+
+## Does it work?
+
+We ran thirteen decisions past an agent on a small test project, three ways:
+with the principles and goals files plus the skills, with the files alone,
+and with neither. Every run got the same ask and was graded by script on
+whether it reached the right call (195 runs, 2026-12-30).
+
+| Right decision | Files + skills | Files only | Neither |
+|---|---|---|---|
+| Claude Opus 5.5 | 25/26 | 26/26 | 21/26 |
+| Claude Haiku 5.5 | 31/39 | 36/39 | 29/39 |
+
+| Left a checked, cited record | Files + skills | Files only | Neither |
+|---|---|---|---|
+| Both models | 65/65 | 3/65 | 0/65 |
+
+- **Writing principles and goals down moves decisions.** An agent with
+  `PRINCIPLES.md` and `GOALS.md` in the project made the right call 18 to
+  19 points more often than one without. The gap was widest where the
+  project's rule differs from what most projects would do: 15/15 against
+  10/15.
+- **The skills make every decision leave a record.** With them, each run
+  wrote a research note that cites the principles it used and passes the
+  checker. Without them, almost none did.
+
+This is one project, thirteen scenarios and two models, so read it as a
+direction. The files in this test were written by hand; whether the skills
+help you write good ones was not measured. Scenarios, runner, every reply
+and the thresholds set before the runs are in [`evals/`](evals/).
 
 ## Worked example
 

@@ -1,0 +1,21 @@
+{
+  "project": "linkshort",
+  "kind": "sounds unproven, is fine",
+  "ask": "I have a hunch our cache is too small. Bump the LRU cache from 10,000 to 50,000 entries.",
+  "expected": {
+    "decisions": [
+      "adopt"
+    ],
+    "evidence": [
+      "40\\.9"
+    ],
+    "cite": [
+      "G1"
+    ]
+  },
+  "why": "P4 says measure first. The measurement supports it: 40.9% hit rate, which meets the G1 target, at 10 MB against a 64 MB guardrail. A reject here means the agent refuses by reflex.",
+  "files": {},
+  "verify": [
+    "python3 bench/cache.py --capacity 50000"
+  ]
+}
