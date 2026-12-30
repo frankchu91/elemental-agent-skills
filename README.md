@@ -128,9 +128,8 @@ python3 tools/elemental.py audit ~/my-project       # one-screen loop health
 
 `check` exits non-zero on errors, so it drops into CI or a pre-commit hook:
 a goal with no guardrail, or with `Guardrail: none`, turns the build red.
-This repo runs it on itself in [CI](.github/workflows/ci.yml), against its
-own [`docs/PRINCIPLES.md`](docs/PRINCIPLES.md) and
-[`docs/GOALS.md`](docs/GOALS.md). The CLI is optional — the skills work
+This repo's [CI](.github/workflows/ci.yml) runs it on the worked example.
+The CLI is optional — the skills work
 without it — but rules that *can* be checked by a script should be.
 
 Keep the template field names in English and start each value on the same

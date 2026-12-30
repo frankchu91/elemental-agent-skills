@@ -1,5 +1,9 @@
 # Research: Should the skills include code, or stay pure Markdown?
 
+> The principle and goal numbers in this note refer to a principles file and
+> a goals file this repository kept for itself when the note was written.
+> Those files have since been removed.
+
 - **Date:** 2026-12-28
 - **Verdict:** adapt
 - **Ask from:** Project owner, launch day: "If it's just simple .md files,

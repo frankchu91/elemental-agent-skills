@@ -1,5 +1,9 @@
 # Research: Do the skills change what an agent decides?
 
+> The principle and goal numbers in this note refer to a principles file and
+> a goals file this repository kept for itself when the note was written.
+> Those files have since been removed.
+
 - **Date:** 2026-12-30
 - **Verdict:** adopt
 - **Ask from:** Project owner: "Is this skill actually good now? Does it need anything else?"
@@ -155,8 +159,6 @@ agent leaves a checked, cited record of every decision, at about twice the
 cost per run. It does not support saying the skills make an agent decide
 better on these models.
 
-Proposed, for the owner to approve:
-
-- Record G2's baseline as measured above.
-- Add scenarios where the project's principle goes against the common
-  default, and fix scenario 05's fixture, before rerunning.
+Done since: scenarios where the project's principle goes against the common
+default were added and scenario 05's fixture was fixed before the second
+run.

@@ -17,7 +17,5 @@ jobs:
         run: python3 scripts/test_elemental.py
       - name: Eval harness tests (no agent is started)
         run: python3 scripts/test_evals.py
-      - name: This repo passes its own check
-        run: python3 tools/elemental.py check . --strict
       - name: Example passes
         run: python3 tools/elemental.py check examples/photo-backup-app --strict --as-of 2026-02-01

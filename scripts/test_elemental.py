@@ -35,9 +35,6 @@ r = run("check", str(ROOT / "examples" / "photo-backup-app"),
         "--strict", "--as-of", "2026-02-01")
 expect("example passes check --strict", r.returncode == 0, r.stdout + r.stderr)
 
-# 2. This repo passes its own check (P3: dogfood or delete).
-r = run("check", str(ROOT))
-expect("repo passes its own check", r.returncode == 0, r.stdout + r.stderr)
 
 with tempfile.TemporaryDirectory() as tmp:
     tmp = pathlib.Path(tmp)
