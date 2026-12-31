@@ -19,3 +19,5 @@ jobs:
         run: python3 scripts/test_evals.py
       - name: Example passes
         run: python3 tools/elemental.py check examples/photo-backup-app --strict --as-of 2026-02-01
+      - name: Strategy example passes
+        run: python3 tools/elemental.py check examples/four-leg-strategy --strict --as-of 2027-01-01

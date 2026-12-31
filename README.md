@@ -180,6 +180,17 @@ and `python3 scripts/test_elemental.py` to verify. The example is a snapshot
 from early 2026; `--as-of` judges its baselines as of that date, and without
 it `check` will tell you, correctly, that they are overdue for re-measuring.
 
+[`examples/four-leg-strategy/`](examples/four-leg-strategy/) is a second
+worked example, from a real paper-trade project with a domain where decisions
+cannot wait for a human: a four-leg composite strategy. Alongside its
+`PRINCIPLES.md`, `GOALS.md`, and verdict notes it carries
+[`JUDGMENT-CONDITIONS.md`](examples/four-leg-strategy/JUDGMENT-CONDITIONS.md) —
+the frozen configuration, ten pre-registered reference metrics with thresholds,
+the four-leg method, and the mathematical meaning of the composite and its
+drawdown brake — so the adopt / adapt / reject / ask boundary is written down
+as numbers, not prose. Check it with
+`python3 tools/elemental.py check examples/four-leg-strategy --strict --as-of 2027-01-01`.
+
 ## Design choices
 
 - **Plain Markdown, no dependencies.** Skills are `SKILL.md` files with
